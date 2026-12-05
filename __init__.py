@@ -19,6 +19,11 @@ def batch(items, output, **kwargs):
 def main():
     import argparse
     import subprocess
+    # Subcommand help must reach the batch parser, not the top-level parser.
+    if sys.argv[1:2] == ["batch"]:
+        from . import batch_studio
+        sys.argv = ["panligra batch", *sys.argv[2:]]
+        return batch_studio.main()
     parser = argparse.ArgumentParser(prog="panligra")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("command", choices=["gui", "batch", "render"], nargs="?", default="gui")

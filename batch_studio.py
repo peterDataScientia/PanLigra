@@ -2,6 +2,7 @@
 import argparse
 import base64
 import csv
+import hashlib
 import json
 import re
 import tempfile
@@ -188,7 +189,7 @@ function view(){
 }
 function capture(){if(!ready||!api())throw Error('Editor is not ready');entries[current].layout=api().snapshot();entries[current].svg=api().svg();}
 function refresh(message=''){
-  $('pick').replaceChildren(...entries.map((e,i)=>new Option((i+1)+'. '+e.id+(e.done?' ✓':''),i)));
+  $('pick').replaceChildren(...entries.map((e,i)=>new Option((i+1)+'. '+e.id+(e.provenance?.mode==='pdbqt'?' · Pose '+e.provenance.pose+(e.provenance.pose_score_kcal_mol!=null?' ('+e.provenance.pose_score_kcal_mol+' kcal/mol)':''):'')+(e.done?' ✓':''),i)));
   $('pick').value=current;
   $('prev').disabled=busy||current===0;$('next').disabled=busy||current===entries.length-1;
   for(const id of ['approve','global','save','export','fit','minus','plus','figsize'])$(id).disabled=busy||!ready;
@@ -293,7 +294,7 @@ $('runBatchExport').onclick=async()=>{
  if(busy)return;busy=true;refresh();const start=current;
  try{capture();const files=[];
   for(let i=0;i<entries.length;i++){const e=entries[i];await openEditor(e);e.svg=api().svg();const name=String(i+1).padStart(3,'0')+'_'+e.id.replace(/[^a-zA-Z0-9_.-]/g,'_');if(formats.svg)files.push([name+'.svg',e.svg]);if(formats.png)files.push([name+'.png',new Uint8Array(await (await api().png(scale)).arrayBuffer())]);if(formats.pdf)files.push([name+'.pdf',new Uint8Array(await (await api().pdf(scale)).arrayBuffer())]);files.push([name+'.panligra.json',JSON.stringify(api().snapshot(),null,2)]);$('status').textContent='Exporting '+(i+1)+' / '+entries.length;}
-  files.push(['batch_report.json',JSON.stringify({failures:data.failures,entries:entries.map(e=>({id:e.id,done:e.done}))},null,2)]);
+  files.push(['batch_report.json',JSON.stringify({failures:data.failures,entries:entries.map(e=>({id:e.id,done:e.done,provenance:e.provenance}))},null,2)]);
   download('PanLigra_figures.zip',zip(files));
  }catch(e){alert('Export failed: '+e.message)}
  finally{try{await openEditor(entries[start]);}finally{busy=false;refresh();view();}}
@@ -333,7 +334,7 @@ def export_html(entries, output, failures=None, *, offline=True):
     output.write_text(html.replace("__BATCH_DATA__", _json(payload), 1), encoding="utf-8")
     return output
 
-def analyze_complex(path, site=None, *, width=1200, height=850):
+def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_charge=None):
     # Import RDKit before PLIP/Open Babel, matching the native application.
     from rdkit import Chem
     from plip_compat import ensure_inchikey_support
@@ -353,52 +354,139 @@ def analyze_complex(path, site=None, *, width=1200, height=850):
         site = sites[0]
     with tempfile.TemporaryDirectory(prefix="panligra_batch_") as tmp:
         analysis = plip_2d_interactions(str(path), site, save_files=False, save_pymol=False,
-                                       canvas_height=height, canvas_width=width, output_dir=tmp)
+                                       canvas_height=height, canvas_width=width, output_dir=tmp,
+                                       ligand_formal_charge=ligand_formal_charge)
         scene, _ = build_editor_scene(str(path), site, width=width, height=height,
-                                      base_svg=None, analysis=analysis)
+                                      base_svg=None, analysis=analysis,
+                                      ligand_formal_charge=ligand_formal_charge)
         scene["threeDStructure"] = Path(analysis["file_prot"]).read_text(encoding="utf-8", errors="replace")
         scene["threeDInteractions"] = build_3d_interaction_segments(analysis["my_interactions"], scene)
     return scene
 
+def _source(path):
+    path = Path(path)
+    return {"name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+def _optional_int(value, name):
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(str(value).strip())
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer.") from exc
+
+def analyze_item(item):
+    """Analyze a complete PDB or a selected pose from a docking PDBQT."""
+    path, receptor, ligand = (item.get(key) for key in ("path", "receptor", "ligand"))
+    site = item.get("site") or None
+    if path:
+        if receptor or ligand or item.get("pose") not in (None, "") or item.get("formal_charge") not in (None, ""):
+            raise ValueError("Use either path or receptor/ligand with optional pose/formal_charge.")
+        if Path(path).suffix.lower() != ".pdb":
+            raise ValueError("Complete complexes must be PDB; for PDBQT provide receptor and ligand.")
+        scene = analyze_complex(path, site)
+        return scene, {"mode": "pdb", "complex": _source(path), "site": scene.get("site", site)}
+    if not receptor or not ligand:
+        raise ValueError("Provide both receptor and ligand for a PDBQT docking input.")
+    from pdbqt_preparation import (_build_pdbqt_complex, _pdbqt_pose_formal_charge, _pose_scores)
+    pose = _optional_int(item.get("pose"), "pose")
+    pose = 1 if pose is None else pose
+    scores = _pose_scores(ligand)
+    if not 1 <= pose <= len(scores):
+        raise ValueError(f"Pose {pose} is outside the available range (1–{len(scores)}).")
+    charge = _optional_int(item.get("formal_charge"), "formal_charge")
+    if charge is None:
+        charge = _pdbqt_pose_formal_charge(ligand, pose - 1)
+        if charge is None:
+            raise ValueError("No valid REMARK SMILES for the selected pose; supply formal_charge in the manifest or --formal-charge on the CLI.")
+        charge_source = "SMILES"
+    else:
+        charge_source = "explicit"
+    # The shared docking preparation normalizes the selected ligand to LIG:Z:900.
+    if site and site != "LIG:Z:900":
+        raise ValueError("PDBQT docking inputs use the normalized binding site LIG:Z:900.")
+    with tempfile.TemporaryDirectory(prefix="panligra_docking_") as tmp:
+        combined, _ = _build_pdbqt_complex(receptor, ligand, Path(tmp), pose_index=pose-1)
+        scene = analyze_complex(combined, "LIG:Z:900", ligand_formal_charge=charge)
+    return scene, {
+        "mode": "pdbqt", "receptor": _source(receptor), "ligand": _source(ligand),
+        "pose": pose, "pose_score_kcal_mol": scores[pose-1], "formal_charge": charge,
+        "formal_charge_source": charge_source, "site": "LIG:Z:900",
+    }
+
 def batch(items, output, *, offline=True):
-    """Items: iterable of dictionaries with id, path and optional site."""
+    """Items: id/path/site or id/receptor/ligand/pose/formal_charge dictionaries."""
     entries, failures = [], []
     seen = set()
     for item in items:
-        ident = str(item["id"])
-        if ident in seen:
-            raise ValueError(f"Duplicate complex ID: {ident}")
+        ident = str(item.get("id") or "").strip()
+        if not ident or ident in seen:
+            raise ValueError(f"Complex IDs must be nonempty and unique: {ident!r}")
         seen.add(ident)
         try:
-            entries.append({"id": ident, "scene": analyze_complex(item["path"], item.get("site"))})
+            scene, provenance = analyze_item(item)
+            entries.append({"id": ident, "scene": scene, "provenance": provenance})
         except Exception as exc:
-            failures.append({"id": ident, "path": str(item["path"]), "error": str(exc)})
+            failures.append({"id": ident, "path": str(item.get("path") or item.get("ligand") or ""),
+                             "error": str(exc)})
             print(f"[FAILED] {ident}: {exc}", flush=True)
     report = Path(str(output) + ".report.json")
-    report.write_text(json.dumps({"successful": [e["id"] for e in entries], "failures": failures}, indent=2), encoding="utf-8")
+    report.write_text(json.dumps({"successful": [e["id"] for e in entries],
+                                  "inputs": [{"id": e["id"], **e["provenance"]} for e in entries],
+                                  "failures": failures}, indent=2), encoding="utf-8")
     if not entries:
         print(f"No successful complexes. See {report}", flush=True)
         return failures
     export_html(entries, output, failures, offline=offline)
     return failures
 
+def manifest_items(manifest):
+    manifest = Path(manifest)
+    with manifest.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        if not reader.fieldnames or "id" not in reader.fieldnames:
+            raise ValueError("Manifest must include an id column.")
+        items = list(reader)
+    for item in items:
+        for key in ("path", "receptor", "ligand", "site"):
+            value = (item.get(key) or "").strip()
+            item[key] = manifest.parent / value if value and key != "site" else value or None
+    return items
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("--input", type=Path, help="Directory of complete PDB complexes")
-    inputs.add_argument("--manifest", type=Path, help="CSV with id,path,site (site optional)")
+    inputs.add_argument("--input", type=Path, help="PDB complex(s), or PDBQT ligand file/directory when --receptor is provided")
+    inputs.add_argument("--manifest", type=Path, help="CSV with id,path,site or id,receptor,ligand,pose,formal_charge")
+    parser.add_argument("--receptor", type=Path, help="Shared PDB or PDBQT receptor for --input docking ligands")
+    parser.add_argument("--pose", type=int, help="1-based docking pose (default 1)")
+    parser.add_argument("--formal-charge", type=int, help="Total ligand formal charge; otherwise inferred from REMARK SMILES")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--online", action="store_true", help="Retain external 3D/PDF libraries")
     args = parser.parse_args()
+    if not args.receptor and (args.pose is not None or args.formal_charge is not None):
+        parser.error("--pose and --formal-charge require --receptor; use manifest columns for per-complex settings.")
     if args.manifest:
-        with args.manifest.open(newline="", encoding="utf-8-sig") as f:
-            items = list(csv.DictReader(f))
-        for item in items:
-            item["path"] = args.manifest.parent / item["path"]
+        if args.receptor:
+            parser.error("--receptor is only used with --input; specify receptor in the manifest.")
+        try:
+            items = manifest_items(args.manifest)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     else:
-        items = [{"id": p.stem, "path": p} for p in sorted(args.input.glob("*.pdb"))]
+        suffix = ".pdbqt" if args.receptor else ".pdb"
+        paths = ([args.input] if args.input.is_file() and args.input.suffix.lower() == suffix
+                 else sorted(p for p in args.input.iterdir() if p.is_file() and p.suffix.lower() == suffix)
+                 if args.input.is_dir() else [])
+        if args.receptor:
+            receptor = args.receptor.resolve()
+            paths = [p for p in paths if p.resolve() != receptor]
+            items = [{"id": p.stem, "receptor": args.receptor, "ligand": p,
+                      "pose": args.pose, "formal_charge": args.formal_charge} for p in paths]
+        else:
+            items = [{"id": p.stem, "path": p} for p in paths]
     if not items:
-        parser.error("No complexes found")
+        parser.error("No matching complexes or docking ligands found.")
     failures = batch(items, args.output, offline=not args.online)
     return 1 if failures else 0
 
