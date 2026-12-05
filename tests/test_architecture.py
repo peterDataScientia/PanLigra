@@ -102,9 +102,13 @@ def test_v6_app_integrity_guards_are_present():
     # One temporary workspace per Streamlit session, not one per rerun.
     assert '"panligra_work_root" not in st.session_state' in source
 
-    # Docked ligand atom serials start after the receptor maximum serial.
-    assert "ligand_start=(max(receptor_serials)+1) if receptor_serials else 1" in source
-    assert "start_serial=ligand_start" in source
+    # Both entry points use shared preparation. Retain the serial collision guard.
+    preparation = Path("pdbqt_preparation.py").read_text(encoding="utf-8")
+    batch_source = Path("batch_studio.py").read_text(encoding="utf-8")
+    assert "from pdbqt_preparation import" in source
+    assert "from pdbqt_preparation import" in batch_source
+    assert "ligand_start=(max(receptor_serials)+1) if receptor_serials else 1" in preparation
+    assert "start_serial=ligand_start" in preparation
 
     # v6 scientific records are built from the completed PLIP analysis while the
     # established renderer calls remain active.
