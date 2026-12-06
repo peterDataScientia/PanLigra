@@ -7,7 +7,7 @@ datas = []
 binaries = []
 hiddenimports = [
     "utils", "interactive_engine", "interaction_3d",
-    "scientific_records", "rcsb_pdb", "panligra_version",
+    "scientific_records", "rcsb_pdb", "panligra_version", "pdbqt_preparation",
 ]
 
 for package in ("streamlit", "plip", "openbabel", "rdkit", "cairo", "gemmi", "webview"):

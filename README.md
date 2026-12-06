@@ -2,6 +2,9 @@
 
 PanLigra is a PLIP-based protein–ligand interaction visualization workflow with a publication-oriented SVG editor. **PanLigra 1.0 provides the scientific-data and application architecture while preserving the approved molecule/residue publication style and extending the interaction layer to all eight PLIP classes.** The scientific molecular layer is locked; presentation annotations are editable without changing the underlying PLIP interaction measurements.
 
+
+**Batch CLI:** process PDB complexes or selected PDBQT docking poses into a single editable HTML document. See [Batch Studio](BATCH_STUDIO.md) for receptor/ligand input, per-pose manifests, formal charges and batch exports.
+
 ## License
 
 Copyright (C) 2026 Anthony A. Peter and PanLigra contributors.
