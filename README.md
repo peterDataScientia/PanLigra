@@ -1,4 +1,4 @@
-# PanLigra v1.0.0
+# PanLigra
 
 PanLigra is a PLIP-based protein–ligand interaction visualization workflow with a publication-oriented SVG editor. **PanLigra 1.0 provides the scientific-data and application architecture while preserving the approved molecule/residue publication style and extending the interaction layer to all eight PLIP classes.** The scientific molecular layer is locked; presentation annotations are editable without changing the underlying PLIP interaction measurements.
 
@@ -22,7 +22,7 @@ PanLigra directly integrates the Protein–Ligand Interaction Profiler (PLIP 3.0
 
 PanLigra is the public-facing name of the software formerly called PanLigra Interactive. The PLIP scientific analysis, locked molecular rendering layer, saved `.panligra.json` layouts, internal APIs and existing `PanLigra_*` project files remain supported. The rename does not change interaction detection, measurements, or scientific-record signatures.
 
-## Features in PanLigra v1.0.0
+## Features in PanLigra
 
 ### Input
 - **PDB complex**: upload a complete protein–ligand `.pdb` complex **or search the RCSB Protein Data Bank directly** by keywords, protein name, ligand name/ID, or PDB accession. Browse entry titles, methods, resolution, and nonpolymer counts before importing.
