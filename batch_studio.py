@@ -37,9 +37,9 @@ html,body{height:100%;margin:0!important;overflow:hidden;background:#eef2f7;colo
 body{display:flex;flex-direction:column;min-height:0}
 #pv-root{flex:1;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:0;width:100%;overflow:hidden}
 #pv-root.batch-inspector-open{grid-template-columns:minmax(0,1fr) minmax(280px,330px)}
-#pv-toolbar{grid-column:1/-1;grid-row:1;position:relative;top:auto;z-index:40;border-radius:0;padding:6px 9px;gap:5px;box-shadow:none}
+#pv-toolbar{grid-column:1/-1;grid-row:1;position:relative;top:auto;z-index:40;border-radius:0;padding:3px 6px;gap:4px;box-shadow:none}
 #pv-wrap{grid-column:1;grid-row:2;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
-#pv-stage{flex:1;min-height:0;overflow:auto!important;padding:8px;background:#edf1f6}
+#pv-stage{flex:1;min-height:0;overflow:auto!important;padding:3px;background:#edf1f6}
 #pv-sync-grid{min-width:0;align-items:start}
 #pv-style-panel{grid-column:2;grid-row:2;position:relative;top:auto;min-height:0;max-height:none;overflow:auto;border-radius:0;border:0;border-left:1px solid #b9c8da;padding:10px;box-shadow:none;background:white}
 #pv-style-panel .pv-style-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
@@ -49,13 +49,13 @@ body{display:flex;flex-direction:column;min-height:0}
 #pv-style-panel .pv-style-row label{font-size:12px}
 #pv-style-panel :is(input,select,button){color:#111e30;font:600 12px Arial,sans-serif;max-width:100%}
 #pv-style-panel select{min-width:0}\n#pv-style-panel details summary{cursor:pointer;font-weight:800;color:#142238;padding:5px 0}\n#pv-style-panel :is(select,input[type=number],button){min-height:28px;border:1px solid #aebfd1;border-radius:5px;background:#fff}\n#pv-style-panel input[type=number]{width:64px}\n#pv-style-panel .pv-style-actions button{flex:1}
-#pv-toolbar :is(button,summary,select){font-size:12px;font-weight:600;padding:5px 8px}
+#pv-toolbar :is(button,summary,select){font-size:11px;font-weight:500;padding:3px 6px;min-height:24px;line-height:1.2}\n#pv-toolbar .pv-tool-menu summary{font-size:11px;font-weight:600;padding:4px 7px;border-radius:4px}\n#pv-toolbar .group{gap:3px;padding-right:4px}\n#pv-toolbar .pv-menu-panel button{min-height:26px;font-size:11px;padding:5px 7px}\n#pv-status{font-size:10px!important;padding:3px 6px!important}
 #pv-status{max-width:32%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pv-style-panel .pv-style-help{font-size:11px;font-weight:500;overflow-wrap:anywhere}
 #pv-style-panel .pv-style-row label{font-weight:600}
 #pv-toolbar button:not(.active):not(.primary){color:#10243d}
 #pv-interaction-records{flex:none;margin:0;border-radius:0;max-height:34vh;overflow:auto}
-#pv-interaction-records .head{padding:6px 10px}
+#pv-interaction-records .head{padding:3px 8px;gap:6px}\n#pv-interaction-records .head>div{display:flex;align-items:center;gap:8px}\n#pv-interaction-records .title{font-size:11px;font-weight:600}\n#pv-interaction-records .summary{font-size:10px;font-weight:500}\n#pv-interaction-toggle{font-size:11px!important;padding:3px 7px!important;min-height:24px!important}
 #pv-interaction-records .summary{color:#23374d;font-weight:700}
 @media(max-width:720px){#pv-root.batch-inspector-open{grid-template-columns:minmax(0,1fr) minmax(210px,42%)}#pv-style-panel{padding:5px}}
 """
@@ -140,22 +140,22 @@ SHELL = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>PanLigra Batch Studio</title>
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;font:14px Arial,sans-serif;color:#172033;background:#eef2f7}
-header{flex:none;background:#fff;border-bottom:1px solid #cbd5e1;padding:9px 14px}
-.brand{display:flex;align-items:center;gap:9px;margin-bottom:8px}.brand img{width:29px;height:29px;object-fit:contain}.brand strong{font-size:19px;color:#142b50}.brand small{color:#64748b}.mode{margin-left:auto;font-size:12px;color:#475569}
-nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{font:inherit;font-weight:700;padding:6px 10px;border:1px solid #b9c8da;border-radius:6px;background:white;color:#10243d;min-height:32px}button:disabled,select:disabled{opacity:.45}button{cursor:pointer}button:hover:not(:disabled){background:#eaf1fa}button.primary{background:#17488a;color:#fff;border-color:#17488a}button.primary:hover:not(:disabled){background:#12386c}#pick{max-width:240px}.separator{height:25px;border-left:1px solid #cbd5e1;margin:0 3px}
-#editor{display:block;flex:1;min-height:0;width:100%;border:0;background:white}#status{margin:6px 0 0;color:#172033;font-size:12px;font-weight:700}.progress{height:4px;background:#e2e8f0;margin-top:7px;border-radius:4px;overflow:hidden}.progress span{display:block;height:100%;background:#17488a;width:0}
+header{flex:none;background:#fff;border-bottom:1px solid #cbd5e1;padding:4px 8px;display:flex;flex-direction:column;gap:3px}
+.brand{display:flex;align-items:center;gap:6px;margin:0;min-height:23px}.brand img{width:20px;height:20px;object-fit:contain}.brand strong{font-size:15px;color:#142b50}.brand small{font-size:10px;color:#64748b}.mode{margin-left:auto;font-size:10px;color:#475569;white-space:nowrap}
+nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}button,select{font:500 11px/1.2 Arial,sans-serif;padding:3px 7px;border:1px solid #b9c8da;border-radius:4px;background:white;color:#10243d;min-height:25px;white-space:nowrap}button:disabled,select:disabled{opacity:.45}button{cursor:pointer}button:hover:not(:disabled){background:#eaf1fa}button.primary{background:#17488a;color:#fff;border-color:#17488a;font-weight:600}button.primary:hover:not(:disabled){background:#12386c}#pick{width:190px;min-width:90px;max-width:28vw}.separator{height:18px;border-left:1px solid #cbd5e1;margin:0 1px}
+#editor{display:block;flex:1;min-height:0;width:100%;border:0;background:white}#status{margin:0;color:#475569;font-size:10px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.progress{height:2px;background:#e2e8f0;margin:0;border-radius:2px;overflow:hidden}.progress span{display:block;height:100%;background:#17488a;width:0}
 header.ribbon-collapsed nav .ribbon-extra{display:none!important}
-header.ribbon-collapsed .brand{margin-bottom:4px}
+header.ribbon-collapsed .brand{margin-bottom:0}
 #ribbonToggle{margin-left:6px;white-space:nowrap}
 #ribbonToggle[aria-expanded="false"]{background:#eaf1fa}
 </style>
-<header><div class="brand"><img id="logo" alt="" src="__BATCH_LOGO__"><strong>PanLigra</strong><small>Batch Studio · __BATCH_VERSION__</small><span class="mode" id="mode"></span><button id="ribbonToggle" aria-expanded="true" aria-controls="batchRibbon" title="Expand or collapse batch ribbon">▴ Hide ribbon</button></div><nav id="batchRibbon">
-<button id="prev" title="Previous complex">‹ Previous</button><select id="pick" aria-label="Complex"></select><button id="next" title="Next complex">Next ›</button>
+<header><div class="brand"><img id="logo" alt="" src="__BATCH_LOGO__"><strong>PanLigra</strong><small>Batch Studio · __BATCH_VERSION__</small><span id="status" role="status"></span><span class="mode" id="mode"></span><button id="ribbonToggle" aria-expanded="true" aria-controls="batchRibbon" title="Expand or collapse batch ribbon">▴ Hide ribbon</button></div><nav id="batchRibbon">
+<button id="prev" title="Previous complex" aria-label="Previous complex">‹</button><select id="pick" aria-label="Complex"></select><button id="next" title="Next complex" aria-label="Next complex">›</button>
 <button class="primary" id="approve">Save &amp; Next</button><span class="separator ribbon-extra"></span>
-<button class="ribbon-extra" id="fit" title="Fit figure to viewport">Fit to screen</button><button class="ribbon-extra" id="minus" aria-label="Zoom out">−</button><button class="ribbon-extra" id="plus" aria-label="Zoom in">+</button><span class="ribbon-extra" id="zoom" aria-live="polite">Fit</span><button class="ribbon-extra" id="figsize">Figure size</button>
-<span class="separator ribbon-extra"></span><button class="ribbon-extra" id="toggle3d">Show 3D</button><button class="ribbon-extra" id="global">Apply style to all</button>
-<button id="save">Save editable HTML</button><button class="ribbon-extra" id="export">Export batch (ZIP)</button>
-</nav><dialog id="batchExportDialog"><form method="dialog"><h2>Batch export</h2><label><input type="checkbox" id="outSvg" checked> SVG (vector)</label><br><label><input type="checkbox" id="outPng"> PNG</label><br><label><input type="checkbox" id="outPdf"> PDF (lossless raster)</label><p><label>Raster scale <select id="batchScale"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="6">6×</option></select></label></p><button type="button" class="primary" id="runBatchExport">Export ZIP</button> <button value="cancel">Cancel</button></form></dialog><dialog id="sizeDialog" style="border:1px solid #9eb0c6;border-radius:9px;padding:18px;color:#10243d;max-width:95vw"><form method="dialog"><h2 style="margin:0 0 12px;font-size:18px">Figure dimensions</h2><div style="display:flex;gap:12px;flex-wrap:wrap"><label>Width (px)<br><input id="figw" type="number" min="300" max="5000" step="1" required style="width:110px;padding:7px"></label><label>Height (px)<br><input id="figh" type="number" min="300" max="5000" step="1" required style="width:110px;padding:7px"></label></div><p><label><input type="checkbox" id="lockratio" checked> Lock aspect ratio</label></p><p style="font-size:12px;max-width:330px">Sets SVG, PNG and PDF export dimensions. The molecular geometry stays locked; different aspect ratios add white margins rather than stretching the figure. The editing canvas remains unchanged.</p><div style="display:flex;gap:8px"><button type="button" id="applysize" class="primary">Apply</button><button type="button" id="applysizeall">Apply to all</button><button value="cancel">Cancel</button></div></form></dialog><div id="status" role="status"></div><div class="progress" role="progressbar" aria-label="Reviewed complexes" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></header>
+<button class="ribbon-extra" id="fit" title="Fit figure to viewport">Fit</button><button class="ribbon-extra" id="minus" aria-label="Zoom out">−</button><button class="ribbon-extra" id="plus" aria-label="Zoom in">+</button><span class="ribbon-extra" id="zoom" aria-live="polite">Fit</span><button class="ribbon-extra" id="figsize">Size</button>
+<span class="separator ribbon-extra"></span><button class="ribbon-extra" id="toggle3d">Show 3D</button><button class="ribbon-extra" id="global" title="Apply style to all complexes">Style all</button>
+<button id="save" title="Save editable HTML">Save HTML</button><button class="ribbon-extra" id="export" title="Export batch (ZIP)">Batch ZIP</button>
+</nav><dialog id="batchExportDialog"><form method="dialog"><h2>Batch export</h2><label><input type="checkbox" id="outSvg" checked> SVG (vector)</label><br><label><input type="checkbox" id="outPng"> PNG</label><br><label><input type="checkbox" id="outPdf"> PDF (lossless raster)</label><p><label>Raster scale <select id="batchScale"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="6">6×</option></select></label></p><button type="button" class="primary" id="runBatchExport">Export ZIP</button> <button value="cancel">Cancel</button></form></dialog><dialog id="sizeDialog" style="border:1px solid #9eb0c6;border-radius:9px;padding:18px;color:#10243d;max-width:95vw"><form method="dialog"><h2 style="margin:0 0 12px;font-size:18px">Figure dimensions</h2><div style="display:flex;gap:12px;flex-wrap:wrap"><label>Width (px)<br><input id="figw" type="number" min="300" max="5000" step="1" required style="width:110px;padding:7px"></label><label>Height (px)<br><input id="figh" type="number" min="300" max="5000" step="1" required style="width:110px;padding:7px"></label></div><p><label><input type="checkbox" id="lockratio" checked> Lock aspect ratio</label></p><p style="font-size:12px;max-width:330px">Sets SVG, PNG and PDF export dimensions. The molecular geometry stays locked; different aspect ratios add white margins rather than stretching the figure. The editing canvas remains unchanged.</p><div style="display:flex;gap:8px"><button type="button" id="applysize" class="primary">Apply</button><button type="button" id="applysizeall">Apply to all</button><button value="cancel">Cancel</button></div></form></dialog><div class="progress" role="progressbar" aria-label="Reviewed complexes" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></header>
 <iframe id="editor" title="PanLigra interaction editor"></iframe>
 <script id="batch-data" type="application/json">__BATCH_DATA__</script>
 <script>
@@ -182,8 +182,8 @@ function view(){
   const stage=doc.getElementById('pv-stage');
   const ratio=Number(svg.getAttribute('width'))/Number(svg.getAttribute('height'));
   if(!Number.isFinite(ratio)||ratio<=0)return;
-  const availableWidth=Math.max(100,stage.clientWidth-20);
-  const availableHeight=Math.max(100,stage.clientHeight-20);
+  const availableWidth=Math.max(100,stage.clientWidth-8);
+  const availableHeight=Math.max(100,stage.clientHeight-8);
   const baseline=Math.min(availableWidth*(show3d ? 0.52 : 1),availableHeight*ratio);
   const w=Math.round(baseline*(fit?1:zoom));
   svg.style.width=w+'px';svg.style.maxWidth='none';svg.style.height='auto';svg.style.justifySelf=w>availableWidth?'start':'center';
