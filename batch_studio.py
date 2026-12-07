@@ -49,7 +49,10 @@ body{display:flex;flex-direction:column;min-height:0}
 #pv-style-panel .pv-style-row label{font-size:12px}
 #pv-style-panel :is(input,select,button){color:#111e30;font:600 12px Arial,sans-serif;max-width:100%}
 #pv-style-panel select{min-width:0}\n#pv-style-panel details summary{cursor:pointer;font-weight:800;color:#142238;padding:5px 0}\n#pv-style-panel :is(select,input[type=number],button){min-height:28px;border:1px solid #aebfd1;border-radius:5px;background:#fff}\n#pv-style-panel input[type=number]{width:64px}\n#pv-style-panel .pv-style-actions button{flex:1}
-#pv-toolbar :is(button,summary,select){font-size:13px;font-weight:750}
+#pv-toolbar :is(button,summary,select){font-size:12px;font-weight:600;padding:5px 8px}
+#pv-status{max-width:32%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pv-style-panel .pv-style-help{font-size:11px;font-weight:500;overflow-wrap:anywhere}
+#pv-style-panel .pv-style-row label{font-weight:600}
 #pv-toolbar button:not(.active):not(.primary){color:#10243d}
 #pv-interaction-records{flex:none;margin:0;border-radius:0;max-height:34vh;overflow:auto}
 #pv-interaction-records .head{padding:6px 10px}
@@ -334,6 +337,48 @@ def export_html(entries, output, failures=None, *, offline=True):
     output.write_text(html.replace("__BATCH_DATA__", _json(payload), 1), encoding="utf-8")
     return output
 
+def compact_batch_annotations(scene):
+    """Place presentation labels using their actual rendered footprints."""
+    import math
+    width, height = scene["width"], scene["height"]
+    style = scene["style"]
+    rs, ds = style["residue"], style["distance"]
+    rs["fontSize"] = min(rs["fontSize"], 16)
+    rs["nodeSize"] = min(rs["nodeSize"], 48)
+    ds["fontSize"] = min(ds["fontSize"], 12)
+    occupied = []
+    for a in scene["atoms"]:
+        occupied.append((a["x"], a["y"], 20, 20))
+    legend = scene.get("legend")
+    if legend:
+        occupied.append((legend["x"], legend["y"], legend["w"], legend["h"] + 12))
+    def place(o, w, h):
+        x, y = o["x"], o["y"]
+        def clear(px, py):
+            return (w/2+6 <= px <= width-w/2-6 and h/2+6 <= py <= height-h/2-6
+                    and all(abs(px-bx) >= (w+bw)/2+4 or abs(py-by) >= (h+bh)/2+4
+                            for bx, by, bw, bh in occupied))
+        candidates = [(x,y)]
+        for radius in range(10, 401, 10):
+            candidates.extend((x+radius*math.cos(k*math.pi/12), y+radius*math.sin(k*math.pi/12)) for k in range(24))
+        for px, py in candidates:
+            if clear(px,py):
+                o["x"], o["y"] = px, py
+                break
+        occupied.append((o["x"],o["y"],w,h))
+    for o in scene["labels"]:
+        o["fontSize"] = rs["fontSize"]
+        o["nodeSize"] = rs["nodeSize"]
+        place(o, rs["nodeSize"], rs["nodeSize"])
+        o["leaderVisible"] = math.hypot(o["x"]-o["anchorX"], o["y"]-o["anchorY"]) > 26
+    for o in scene["distances"]:
+        ratio = ds["fontSize"] / max(1, o["fontSize"])
+        o["fontSize"] = ds["fontSize"]
+        o["w"] *= ratio
+        o["h"] *= ratio
+        place(o, o["w"]+8, o["h"]+6)
+    return scene
+
 def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_charge=None):
     # Import RDKit before PLIP/Open Babel, matching the native application.
     from rdkit import Chem
@@ -361,7 +406,7 @@ def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_ch
                                       ligand_formal_charge=ligand_formal_charge)
         scene["threeDStructure"] = Path(analysis["file_prot"]).read_text(encoding="utf-8", errors="replace")
         scene["threeDInteractions"] = build_3d_interaction_segments(analysis["my_interactions"], scene)
-    return scene
+    return compact_batch_annotations(scene)
 
 def _source(path):
     path = Path(path)
