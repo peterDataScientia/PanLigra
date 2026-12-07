@@ -5,9 +5,14 @@ PanLigra is a PLIP-based protein–ligand interaction visualization workflow wit
 
 **Batch CLI:** process PDB complexes or selected PDBQT docking poses into a single editable HTML document. See [Batch Studio](BATCH_STUDIO.md) for receptor/ligand input, per-pose manifests, formal charges and batch exports.
 
+## Author
+
+**Anthony Peter**  
+Department of Chemistry, Mkwawa University College of Education (MUCE), University of Dar es Salaam, Tanzania.
+
 ## License
 
-Copyright (C) 2026 Anthony A. Peter and PanLigra contributors.
+Copyright (C) 2026 Anthony Peter and PanLigra contributors.
 
 PanLigra is distributed under the **GNU General Public License, version 2 only (GPL-2.0-only)**. The complete license text is in [LICENSE](LICENSE).
 
