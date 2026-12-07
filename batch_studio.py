@@ -38,7 +38,7 @@ body{display:flex;flex-direction:column;min-height:0}
 #pv-root{flex:1;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:0;width:100%;overflow:hidden}
 #pv-root.batch-inspector-open{grid-template-columns:minmax(0,1fr) minmax(280px,330px)}
 #pv-toolbar{grid-column:1/-1;grid-row:1;position:relative;top:auto;z-index:40;border-radius:0;padding:3px 6px;gap:4px;box-shadow:none}
-#pv-wrap{grid-column:1;grid-row:2;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+#pv-wrap{grid-column:1;grid-row:2;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:row;border-radius:0}\n#pv-stage{min-width:0}
 #pv-stage{flex:1;min-height:0;overflow:auto!important;padding:3px;background:#edf1f6}
 #pv-sync-grid{min-width:0;align-items:start}
 #pv-style-panel{grid-column:2;grid-row:2;position:relative;top:auto;min-height:0;max-height:none;overflow:auto;border-radius:0;border:0;border-left:1px solid #b9c8da;padding:10px;box-shadow:none;background:white}
@@ -54,9 +54,20 @@ body{display:flex;flex-direction:column;min-height:0}
 #pv-style-panel .pv-style-help{font-size:11px;font-weight:500;overflow-wrap:anywhere}
 #pv-style-panel .pv-style-row label{font-weight:600}
 #pv-toolbar button:not(.active):not(.primary){color:#10243d}
-#pv-interaction-records{flex:none;margin:0;border-radius:0;max-height:34vh;overflow:auto}
-#pv-interaction-records .head{padding:3px 8px;gap:6px}\n#pv-interaction-records .head>div{display:flex;align-items:center;gap:8px}\n#pv-interaction-records .title{font-size:11px;font-weight:600}\n#pv-interaction-records .summary{font-size:10px;font-weight:500}\n#pv-interaction-toggle{font-size:11px!important;padding:3px 7px!important;min-height:24px!important}
-#pv-interaction-records .summary{color:#23374d;font-weight:700}
+#pv-interaction-records{flex:0 0 36px;min-width:0;min-height:0;margin:0;border:0;border-left:1px solid #ccd5e0;border-radius:0;max-height:none;overflow:hidden;display:flex;flex-direction:column;background:white;box-shadow:none}
+#pv-interaction-records.open{flex-basis:clamp(280px,30%,420px)}
+#pv-interaction-records .head{flex:none;padding:6px;gap:6px;flex-wrap:wrap;align-items:center}
+#pv-interaction-records .title{font-size:12px;font-weight:600}
+#pv-interaction-records .summary{font-size:10px;font-weight:500;color:#475569}
+#pv-interaction-toggle{font-size:11px!important;padding:3px 6px!important;min-height:26px!important}
+#pv-interaction-records:not(.open) .head{padding:4px;justify-content:center}
+#pv-interaction-records:not(.open) .head>div{display:none}
+#pv-interaction-records:not(.open) #pv-interaction-toggle{writing-mode:vertical-rl;padding:8px 4px!important}
+#pv-interaction-records.open #pv-interaction-table-wrap{flex:1;min-height:0;max-height:none;overflow:auto}
+#pv-interaction-table{min-width:0;width:100%;font-size:10px;table-layout:auto}
+#pv-interaction-table th,#pv-interaction-table td{font-size:10px;padding:6px 4px;white-space:normal;overflow-wrap:anywhere}
+#pv-interaction-table th{font-weight:600}
+@media(max-width:640px){#pv-interaction-records.open{flex-basis:45%;}#pv-interaction-table{min-width:280px}}
 @media(max-width:720px){#pv-root.batch-inspector-open{grid-template-columns:minmax(0,1fr) minmax(210px,42%)}#pv-style-panel{padding:5px}}
 """
 BRIDGE = r"""
@@ -219,7 +230,12 @@ function openEditor(e){
       const observer=new frame.contentWindow.ResizeObserver(()=>requestAnimationFrame(view));
       observer.observe(doc.getElementById('pv-stage'));
       new frame.contentWindow.MutationObserver(view).observe(inspector,{attributes:true,attributeFilter:['style']});
-      doc.getElementById('pv-interaction-toggle').addEventListener('click',()=>frame.contentWindow.requestAnimationFrame(view));
+      const records=doc.getElementById('pv-interaction-records'), toggle=doc.getElementById('pv-interaction-toggle');
+      doc.getElementById('pv-wrap').append(records);
+      const syncRecords=()=>{const expanded=records.classList.contains('open');toggle.textContent=expanded?'Hide':'Interactions';toggle.title=expanded?'Hide interaction records':'Show interaction records';toggle.setAttribute('aria-label',toggle.title);frame.contentWindow.requestAnimationFrame(view)};
+      toggle.addEventListener('click',()=>{data.interactionsOpen=records.classList.contains('open');syncRecords()});
+      if((data.interactionsOpen??(frame.clientWidth>=900))&&!records.classList.contains('open'))toggle.click();
+      syncRecords();
       doc.addEventListener('keydown',navigateKey);view();resolve();
     }catch(err){reject(err)}};
     frame.srcdoc=data.template.replace('__PANLIGRA_SCENE__',()=>safeJSON(e.scene));
