@@ -20,6 +20,7 @@ from utils import (
     set_to_neutral_pH,
     _distance_text,
 )
+from interaction_quality import exclude_neutral_ester_salt_bridges, coordinate_quality
 from plip.structure.preparation import PDBComplex
 from plip.exchange.report import BindingSiteReport
 
@@ -424,8 +425,15 @@ def build_editor_scene(pdb_file, bsid, width=1200, height=850, base_svg=None, an
         if bsid not in my_mol.interaction_sets:
             raise RuntimeError(f"Binding site {bsid} was not found after PLIP analysis.")
         my_interactions = my_mol.interaction_sets[bsid]
-        hpi, hb, ps, pc, sb, wb, xb, mc = _prepare_interaction_tables(my_interactions)
     mol = _extract_ligand_mol(file_prot, bsid, ligand_formal_charge=ligand_formal_charge)
+    if analysis is None:
+        excluded_salt_bridges = exclude_neutral_ester_salt_bridges(my_interactions, input_pdb, mol)
+        hpi, hb, ps, pc, sb, wb, xb, mc = _prepare_interaction_tables(my_interactions)
+    else:
+        excluded_salt_bridges = analysis.get("excluded_salt_bridges", [])
+    with open(file_prot, encoding="utf-8", errors="replace") as handle:
+        quality = coordinate_quality(handle.read(), bsid)
+    quality["excludedSaltBridges"] = excluded_salt_bridges
 
     raw_atoms, bonds = [], []
     for atom in mol.GetAtoms():
@@ -683,6 +691,7 @@ def build_editor_scene(pdb_file, bsid, width=1200, height=850, base_svg=None, an
             "reusesCompletedPLIPAnalysis": analysis is not None,
         },
         "scientificData": {
+            "qualityAudit": quality,
             "interactions": [
                 {
                     "id": x["id"],
@@ -697,3 +706,4 @@ def build_editor_scene(pdb_file, bsid, width=1200, height=850, base_svg=None, an
             ]
         },
     }, root
+

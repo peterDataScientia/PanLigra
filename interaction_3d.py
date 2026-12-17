@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from interaction_quality import ligand_atom_coordinates
+
 
 def _xyz(value):
     if value is None:
@@ -32,7 +34,7 @@ def _residue(item):
 
 def _records(plip):
     groups = [
-        ("HB", list(getattr(plip, "hbonds_pdon", [])) + list(getattr(plip, "hbonds_ldon", []))),
+        ("HB", list(getattr(plip, "all_hbonds_pdon", getattr(plip, "hbonds_pdon", []))) + list(getattr(plip, "all_hbonds_ldon", getattr(plip, "hbonds_ldon", [])))),
         ("HPI", list(getattr(plip, "hydrophobic_contacts", []))),
         ("PS", list(getattr(plip, "pistacking", []))),
         ("PC", list(getattr(plip, "pication_laro", [])) + list(getattr(plip, "pication_paro", []))),
@@ -97,6 +99,7 @@ def build_3d_interaction_segments(plip, scene):
     are not forced into a match.
     """
     candidates = list(_records(plip))
+    anchors = ligand_atom_coordinates(scene.get("threeDStructure", ""), scene.get("site", ""))
     seen = set()
     output = []
     for item in scene.get("interactions", []):
@@ -107,13 +110,18 @@ def build_3d_interaction_segments(plip, scene):
             target_dist = float(target_dist)
         except (ValueError, TypeError):
             continue
+        anchor = anchors.get(item.get("anchorAtom"))
+        # Report tables round several classes to two decimals; HB distances are unrounded.
+        tolerance = 0.015 if anchor is not None else 0.10
         compatible = [
             (abs(rec["distance"]-target_dist), i, rec)
             for i, rec in enumerate(candidates)
             if i not in seen
             and rec["type"] == item.get("type")
             and rec["residue"] == item.get("sourceResidue")
-            and abs(rec["distance"]-target_dist) < 0.10
+            and abs(rec["distance"]-target_dist) < tolerance
+            and (anchor is None or min(math.dist(anchor, rec["start"]),
+                                      math.dist(anchor, rec["end"])) < 0.015)
         ]
         if not compatible:
             continue
@@ -121,3 +129,4 @@ def build_3d_interaction_segments(plip, scene):
         seen.add(idx)
         output.append({**rec, "id": item["id"]})
     return output
+

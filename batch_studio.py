@@ -404,6 +404,7 @@ def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_ch
     from utils import plip_2d_interactions
     from interactive_engine import build_editor_scene
     from interaction_3d import build_3d_interaction_segments
+    from interaction_quality import tetrahedral_geometry
     path = Path(path).resolve()
     if not site:
         mol = PDBComplex()
@@ -422,6 +423,11 @@ def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_ch
                                       ligand_formal_charge=ligand_formal_charge)
         scene["threeDStructure"] = Path(analysis["file_prot"]).read_text(encoding="utf-8", errors="replace")
         scene["threeDInteractions"] = build_3d_interaction_segments(analysis["my_interactions"], scene)
+        quality = scene["scientificData"]["qualityAudit"]
+        quality["tetrahedralSignedVolumes"] = tetrahedral_geometry(scene, scene["threeDStructure"])
+        mapped = {r["id"] for r in scene["threeDInteractions"]}
+        quality["unmappedDirectInteractionIds"] = [r["id"] for r in scene["interactions"]
+            if r["type"] not in {"WB", "MC"} and r["id"] not in mapped]
     return compact_batch_annotations(scene)
 
 def _source(path):
@@ -479,6 +485,7 @@ def batch(items, output, *, offline=True):
     """Items: id/path/site or id/receptor/ligand/pose/formal_charge dictionaries."""
     entries, failures = [], []
     seen = set()
+    geometry_reference = {}
     for item in items:
         ident = str(item.get("id") or "").strip()
         if not ident or ident in seen:
@@ -486,6 +493,17 @@ def batch(items, output, *, offline=True):
         seen.add(ident)
         try:
             scene, provenance = analyze_item(item)
+            quality = scene.get("scientificData", {}).get("qualityAudit", {})
+            volumes = quality.get("tetrahedralSignedVolumes", {})
+            if volumes:
+                atom_names = {a["id"]: a["name"] for a in scene["atoms"]}
+                graph = (tuple(sorted((a["name"], a["element"], a.get("formalCharge", 0)) for a in scene["atoms"])),
+                         tuple(sorted((tuple(sorted((atom_names[b["a"]], atom_names[b["b"]]))), b["order"], b.get("aromatic", False))
+                                      for b in scene["bonds"])))
+                reference_id, reference = geometry_reference.setdefault(graph, (ident, volumes))
+                quality["relativeTetrahedralReference"] = reference_id
+                quality["relativeTetrahedralSignChanges"] = sorted(k for k in volumes.keys() & reference.keys()
+                    if abs(volumes[k]) > 0.1 and abs(reference[k]) > 0.1 and volumes[k]*reference[k] < 0)
             entries.append({"id": ident, "scene": scene, "provenance": provenance})
         except Exception as exc:
             failures.append({"id": ident, "path": str(item.get("path") or item.get("ligand") or ""),
@@ -493,7 +511,9 @@ def batch(items, output, *, offline=True):
             print(f"[FAILED] {ident}: {exc}", flush=True)
     report = Path(str(output) + ".report.json")
     report.write_text(json.dumps({"successful": [e["id"] for e in entries],
-                                  "inputs": [{"id": e["id"], **e["provenance"]} for e in entries],
+                                  "inputs": [{"id": e["id"], **e["provenance"],
+                                              "qualityAudit": e["scene"].get("scientificData", {}).get("qualityAudit", {})}
+                                             for e in entries],
                                   "failures": failures}, indent=2), encoding="utf-8")
     if not entries:
         print(f"No successful complexes. See {report}", flush=True)
@@ -553,3 +573,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -5,6 +5,8 @@ PanLigra uses PLIP for interaction detection and provides the customized
 logic is retained from the supplied original PLIPViz utility.
 """
 
+from interaction_quality import exclude_neutral_ester_salt_bridges
+
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdDetermineBonds
 
@@ -1049,27 +1051,6 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         halogen_df = pd.DataFrame(interactions["halogen"][1:], columns=interactions["halogen"][0])
         metal_df = pd.DataFrame(interactions["metal"][1:], columns=interactions["metal"][0])
 
-        if save_pymol:
-            _save_pymol(my_mol, bsid, pymol_dir)
-
-    if save_files:
-        if len(hydrophobic_df) > 0:
-            hydrophobic_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HPI.csv"), index=False)
-        if len(hbond_df) > 0:
-            hbond_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HB.csv"), index=False)
-        if len(pi_stacking_df) > 0:
-            pi_stacking_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PS.csv"), index=False)
-        if len(pi_cation_df) > 0:
-            pi_cation_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PC.csv"), index=False)
-        if len(saltbridge_df) > 0:
-            saltbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_SB.csv"), index=False)
-        if len(waterbridge_df) > 0:
-            waterbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_WB.csv"), index=False)
-        if len(halogen_df) > 0:
-            halogen_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_XB.csv"), index=False)
-        if len(metal_df) > 0:
-            metal_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_MC.csv"), index=False)
-
     with open(file_prot,"r") as f:
         pdb = f.readlines()
 
@@ -1090,6 +1071,34 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
             mol = pybel.readstring("pdb",lig)
             mol.write("pdb",lig_path, overwrite=True)
             mol = Chem.MolFromPDBFile(lig_path, removeHs=False)
+
+    # Validate chemistry before exports, reports and renders use PLIP records.
+    excluded_salt_bridges = list(analysis.get("excluded_salt_bridges", [])) if analysis is not None else []
+    if analysis is None:
+        excluded_salt_bridges = exclude_neutral_ester_salt_bridges(my_interactions, input_pdb, mol)
+        if excluded_salt_bridges:
+            bsr = BindingSiteReport(my_interactions)
+            saltbridge_df = pd.DataFrame(bsr.saltbridge_info, columns=bsr.saltbridge_features)
+        if save_pymol:
+            _save_pymol(my_mol, bsid, pymol_dir)
+
+    if save_files:
+        if len(hydrophobic_df) > 0:
+            hydrophobic_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HPI.csv"), index=False)
+        if len(hbond_df) > 0:
+            hbond_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HB.csv"), index=False)
+        if len(pi_stacking_df) > 0:
+            pi_stacking_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PS.csv"), index=False)
+        if len(pi_cation_df) > 0:
+            pi_cation_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PC.csv"), index=False)
+        if len(saltbridge_df) > 0:
+            saltbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_SB.csv"), index=False)
+        if len(waterbridge_df) > 0:
+            waterbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_WB.csv"), index=False)
+        if len(halogen_df) > 0:
+            halogen_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_XB.csv"), index=False)
+        if len(metal_df) > 0:
+            metal_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_MC.csv"), index=False)
 
     AllChem.EmbedMolecule(mol)
     # Preserve the explicitly selected docked microstate; PDBQT partial charges are not formal charges.
@@ -1353,6 +1362,7 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         "pi_stacking_df": pi_stacking_df,
         "pi_cation_df": pi_cation_df,
         "saltbridge_df": saltbridge_df,
+        "excluded_salt_bridges": excluded_salt_bridges,
         "waterbridge_df": waterbridge_df,
         "halogen_df": halogen_df,
         "metal_df": metal_df,
@@ -1361,3 +1371,4 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         "interactions_dir": os.path.abspath(interactions_dir),
         "structures_dir": os.path.abspath(structures_dir),
     }
+
