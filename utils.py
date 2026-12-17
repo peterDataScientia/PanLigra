@@ -5,6 +5,9 @@ PanLigra uses PLIP for interaction detection and provides the customized
 logic is retained from the supplied original PLIPViz utility.
 """
 
+from ligand_depiction import prepare_ligand_depiction, bond_stereo_kind
+from interaction_quality import exclude_neutral_ester_salt_bridges
+
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdDetermineBonds
 
@@ -410,6 +413,29 @@ def _draw_mol(atom_info, connections, padding, canvas_height, canvas_width, out_
             ctx.move_to(x0, y0)
             ctx.line_to(x1, y1)
             ctx.stroke()
+
+        elif bond_type in {"WEDGE", "DASH"}:
+            dx, dy = x1 - x0, y1 - y0
+            length = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / length, dx / length
+            half_width = min(length * 0.18, max(5.0, single_width * 3.0))
+            ctx.set_source_rgb(0, 0, 0)
+            ctx.set_dash([], 0)
+            if bond_type == "WEDGE":
+                ctx.move_to(x0, y0)
+                ctx.line_to(x1 + nx * half_width, y1 + ny * half_width)
+                ctx.line_to(x1 - nx * half_width, y1 - ny * half_width)
+                ctx.close_path()
+                ctx.fill()
+            else:
+                ctx.set_line_width(max(1.0, single_width * 0.75))
+                for k in range(1, 8):
+                    t = k / 8.0
+                    x, y = x0 + t * dx, y0 + t * dy
+                    h = t * half_width
+                    ctx.move_to(x - nx * h, y - ny * h)
+                    ctx.line_to(x + nx * h, y + ny * h)
+                    ctx.stroke()
 
         elif bond_type in {"DOUBLE", "AROMATIC"}:
             # Draw true parallel bond strokes instead of a thick line + white knockout.
@@ -1049,27 +1075,6 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         halogen_df = pd.DataFrame(interactions["halogen"][1:], columns=interactions["halogen"][0])
         metal_df = pd.DataFrame(interactions["metal"][1:], columns=interactions["metal"][0])
 
-        if save_pymol:
-            _save_pymol(my_mol, bsid, pymol_dir)
-
-    if save_files:
-        if len(hydrophobic_df) > 0:
-            hydrophobic_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HPI.csv"), index=False)
-        if len(hbond_df) > 0:
-            hbond_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HB.csv"), index=False)
-        if len(pi_stacking_df) > 0:
-            pi_stacking_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PS.csv"), index=False)
-        if len(pi_cation_df) > 0:
-            pi_cation_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PC.csv"), index=False)
-        if len(saltbridge_df) > 0:
-            saltbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_SB.csv"), index=False)
-        if len(waterbridge_df) > 0:
-            waterbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_WB.csv"), index=False)
-        if len(halogen_df) > 0:
-            halogen_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_XB.csv"), index=False)
-        if len(metal_df) > 0:
-            metal_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_MC.csv"), index=False)
-
     with open(file_prot,"r") as f:
         pdb = f.readlines()
 
@@ -1091,58 +1096,58 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
             mol.write("pdb",lig_path, overwrite=True)
             mol = Chem.MolFromPDBFile(lig_path, removeHs=False)
 
-    AllChem.EmbedMolecule(mol)
+    # Validate chemistry before exports, reports and renders use PLIP records.
+    excluded_salt_bridges = list(analysis.get("excluded_salt_bridges", [])) if analysis is not None else []
+    if analysis is None:
+        excluded_salt_bridges = exclude_neutral_ester_salt_bridges(my_interactions, input_pdb, mol)
+        if excluded_salt_bridges:
+            bsr = BindingSiteReport(my_interactions)
+            saltbridge_df = pd.DataFrame(bsr.saltbridge_info, columns=bsr.saltbridge_features)
+        if save_pymol:
+            _save_pymol(my_mol, bsid, pymol_dir)
+
+    if save_files:
+        if len(hydrophobic_df) > 0:
+            hydrophobic_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HPI.csv"), index=False)
+        if len(hbond_df) > 0:
+            hbond_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_HB.csv"), index=False)
+        if len(pi_stacking_df) > 0:
+            pi_stacking_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PS.csv"), index=False)
+        if len(pi_cation_df) > 0:
+            pi_cation_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_PC.csv"), index=False)
+        if len(saltbridge_df) > 0:
+            saltbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_SB.csv"), index=False)
+        if len(waterbridge_df) > 0:
+            waterbridge_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_WB.csv"), index=False)
+        if len(halogen_df) > 0:
+            halogen_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_XB.csv"), index=False)
+        if len(metal_df) > 0:
+            metal_df.to_csv(os.path.join(interactions_dir, f"{input_stem}_MC.csv"), index=False)
+
     # Preserve the explicitly selected docked microstate; PDBQT partial charges are not formal charges.
     if ligand_formal_charge is None:
         set_to_neutral_pH(mol)
     elif Chem.GetFormalCharge(mol) != int(ligand_formal_charge):
         raise ValueError("Ligand charge reconstruction failed: selected formal charge does not match the reconstructed molecule.")
 
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() == 1:
-            bound_atom = atom.GetBonds()[0].GetEndAtom()
-            if bound_atom.GetIdx == atom.GetIdx():
-                bound_atom = atom.GetBonds()[0].GetBeginAtom()
-
-            if bound_atom.GetSymbol() in ["O","N","S"]: #### Workaround so RDKit keeps explicit polar H's ####
-                atom.SetAtomicNum(100) 
-
-    mol=Chem.RemoveHs(mol)
-
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() == 100:
-            atom.SetAtomicNum(1)
-
-    # Convert aromatic systems to a valid Kekule form before rendering.
-    # This preserves chemical valence while allowing the Cairo renderer to draw
-    # conventional alternating double bonds (benzene -> three double bonds).
-    try:
-        Chem.Kekulize(mol, clearAromaticFlags=False)
-    except Exception:
-        # Keep the original aromatic representation if kekulization is not possible.
-        pass
-
-    Chem.rdDepictor.Compute2DCoords(mol)
+    mol = prepare_ligand_depiction(mol)
 
     atom_info = []
     charge_info = []
     bonds = []
     for i,atom in enumerate(mol.GetAtoms()):
         coords = mol.GetConformer().GetAtomPosition(i)
-        atom_info.append((coords.x, coords.y, atom.GetSymbol(), atom.GetPDBResidueInfo().GetName().strip()))
+        atom_info.append((coords.x, -coords.y, atom.GetSymbol(), atom.GetPDBResidueInfo().GetName().strip()))
 
         if atom.GetFormalCharge() < 0:
-            charge_info.append((coords.x+0.3, coords.y-0.2, "–", "Charge"))
+            charge_info.append((coords.x+0.3, -coords.y-0.2, "–", "Charge"))
         if atom.GetFormalCharge() > 0:
-            charge_info.append((coords.x+0.3, coords.y-0.2, "+", "Charge"))
+            charge_info.append((coords.x+0.3, -coords.y-0.2, "+", "Charge"))
             
-        startatoms = [bond.GetBeginAtomIdx() for bond in atom.GetBonds()]
-        endatoms = [bond.GetEndAtomIdx() for bond in atom.GetBonds()]
-        bond_type = [str(bond.GetBondType()).split(".")[-1] for bond in atom.GetBonds()]
-
-        for a,b,c in zip(startatoms,endatoms,bond_type):
-            if (a,b,c) not in bonds and (b,a,c) not in bonds:
-                bonds.append((a,b,c))
+    for bond in mol.GetBonds():
+        kind = bond_stereo_kind(bond)
+        bond_type = kind.upper() if kind else str(bond.GetBondType()).split(".")[-1]
+        bonds.append((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), bond_type))
 
     coord_dict = {}
     for entry in atom_info:
@@ -1353,6 +1358,7 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         "pi_stacking_df": pi_stacking_df,
         "pi_cation_df": pi_cation_df,
         "saltbridge_df": saltbridge_df,
+        "excluded_salt_bridges": excluded_salt_bridges,
         "waterbridge_df": waterbridge_df,
         "halogen_df": halogen_df,
         "metal_df": metal_df,
@@ -1361,3 +1367,4 @@ def plip_2d_interactions(file, bsid, padding=35, canvas_height=700, canvas_width
         "interactions_dir": os.path.abspath(interactions_dir),
         "structures_dir": os.path.abspath(structures_dir),
     }
+
