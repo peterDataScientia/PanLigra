@@ -479,7 +479,7 @@ def analyze_item(item):
         from interaction_quality import source_graph_quality
         block = _extract_pdbqt_models(ligand)[pose-1]
         match = re.search(r"^REMARK\s+SMILES\s+([^\r\n]+)", block, re.M | re.I)
-        scene["scientificData"]["qualityAudit"]["sourceGraph"] = source_graph_quality(
+        scene.setdefault("scientificData", {}).setdefault("qualityAudit", {})["sourceGraph"] = source_graph_quality(
             scene, match.group(1).strip() if match else None)
     return scene, {
         "mode": "pdbqt", "receptor": _source(receptor), "ligand": _source(ligand),
