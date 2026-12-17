@@ -115,10 +115,12 @@ def coordinate_quality(pdb, site):
                 distance = math.dist(xyz,point)
                 if distance < 3.0:
                     contacts.append({"ligandAtom":name,"receptorAtom":other,
-                                     "residue":f"{res}{number}_{chain}","distance":round(distance,3)})
+                                     "residue":f"{res}{number}_{chain}","distance":round(distance,3),
+                                     "vdwOverlapAngstrom":round(3.4-distance,3)})
     contacts.sort(key=lambda c: c["distance"])
     return {"shortCarbonContacts":contacts,"shortCarbonContactCutoffAngstrom":3.0,
-            "note":"Short contact flags require review; they do not change docking scores or coordinates."}
+            "method":"Intermolecular C–C distances < 3.0 Å (nominal carbon radius 1.7 Å; overlap > 0.4 Å).",
+            "note":"Potential steric clashes only; not a full all-atom clashscore or energy calculation. Coordinates and PLIP records are unchanged."}
 
 
 def tetrahedral_geometry(scene, pdb):
@@ -145,3 +147,77 @@ def tetrahedral_geometry(scene, pdb):
         det = a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0])
         volumes[atom["name"]] = round(det,4)
     return volumes
+
+
+def annotate_contact_quality(scene):
+    """Link short C–C pairs to exact mapped PLIP HPI endpoints, read-only.
+    
+    Unmapped contacts are retained in the audit; never infer a pair from
+    residue name and distance alone.
+    """
+    quality = scene.setdefault("scientificData", {}).setdefault("qualityAudit", {})
+    pdb = scene.get("threeDStructure", "")
+    site = scene.get("site", "")
+    ligand = ligand_atom_coordinates(pdb, site)
+    receptor = defaultdict(list)
+    for name, res, chain, number, element, xyz in pdb_atoms(pdb):
+        if element == "C" and f"{res}:{chain}:{number}" != site:
+            receptor[(f"{res}{number}_{chain}", name)].append(xyz)
+    segments = {r["id"]: r for r in scene.get("threeDInteractions", []) if r.get("type") == "HPI"}
+    records = {r["id"]: r for r in scene.get("interactions", []) if r.get("type") == "HPI"}
+    flagged = set()
+    for c in quality.get("shortCarbonContacts", []):
+        matches = []
+        anchor = ligand.get(c["ligandAtom"])
+        other = receptor.get((c["residue"], c["receptorAtom"]), [])
+        if anchor is not None and len(other) == 1:
+            for ident, rec in segments.items():
+                row = records.get(ident, {})
+                if row.get("anchorAtom") != c["ligandAtom"] or row.get("sourceResidue") != c["residue"]:
+                    continue
+                a, b = rec["start"], rec["end"]
+                if ((math.dist(a, anchor) < 0.015 and math.dist(b, other[0]) < 0.015)
+                        or (math.dist(b, anchor) < 0.015 and math.dist(a, other[0]) < 0.015)):
+                    matches.append(ident)
+        c["interactionIds"] = sorted(matches)
+        flagged.update(matches)
+    quality["potentialStericClashInteractionIds"] = sorted(flagged)
+    return quality
+
+
+def source_graph_quality(scene, smiles):
+    """Audit, not silently replace, the reconstructed graph using source SMILES."""
+    if not smiles:
+        return {"status": "unavailable", "reason": "No source REMARK SMILES"}
+    try:
+        from rdkit import Chem
+        ref = Chem.MolFromSmiles(smiles)
+        if ref is None:
+            return {"status": "unavailable", "reason": "Invalid source SMILES"}
+        rw = Chem.RWMol()
+        ids = {}
+        for row in scene["atoms"]:
+            atom = Chem.Atom(row["element"])
+            atom.SetFormalCharge(int(row.get("formalCharge", 0)))
+            ids[row["id"]] = rw.AddAtom(atom)
+        orders = {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIPLE}
+        for b in scene["bonds"]:
+            i, j = ids[b["a"]], ids[b["b"]]
+            if b.get("aromatic"):
+                rw.AddBond(i, j, Chem.BondType.AROMATIC)
+                rw.GetAtomWithIdx(i).SetIsAromatic(True)
+                rw.GetAtomWithIdx(j).SetIsAromatic(True)
+            else:
+                rw.AddBond(i, j, orders[b["order"]])
+        observed = rw.GetMol()
+        Chem.SanitizeMol(observed)
+        def canonical(m):
+            m = Chem.RemoveHs(Chem.Mol(m))
+            Chem.RemoveStereochemistry(m)
+            return Chem.MolToSmiles(m, isomericSmiles=True)
+        a, b = canonical(ref), canonical(observed)
+        return {"status": "match" if a == b else "mismatch",
+                "sourceGraphSmiles": a, "reconstructedGraphSmiles": b,
+                "scope": "Connectivity, bond orders and formal charges; excludes stereochemistry."}
+    except Exception as exc:
+        return {"status": "unavailable", "reason": str(exc)}

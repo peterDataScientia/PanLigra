@@ -24,6 +24,7 @@
 #pv-interaction-toggle:hover{background:#eef4ff;border-color:#b9c9e6}
 #pv-interaction-table-wrap{display:none;width:100%;max-height:460px;overflow-x:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
 #pv-interaction-records.open #pv-interaction-table-wrap{display:block}
+#pv-quality-audit{padding:8px 10px;border-bottom:1px solid #d9e0ea;font-size:11px;color:#334155;overflow-wrap:anywhere} #pv-quality-audit ul{padding-left:19px;margin:5px 0} .pv-clash-flag{display:block;color:#a15207;font-size:10px;font-weight:700;margin-top:3px}
 #pv-interaction-table{width:100%;min-width:680px;border-collapse:collapse;font-size:12px}
 #pv-interaction-table th{position:sticky;top:0;z-index:2;padding:9px 11px;text-align:left;background:#f8fafc;color:#475569;font-weight:700;border-bottom:1px solid #e5e7eb;white-space:nowrap}
 #pv-interaction-table td{padding:9px 11px;border-bottom:1px solid #eef1f5;color:#1f2937;vertical-align:middle}
@@ -250,6 +251,7 @@
     <button id="pv-interaction-toggle" type="button" aria-expanded="false">Review interactions</button>
   </div>
   <div id="pv-interaction-table-wrap" aria-hidden="true">
+    <details id="pv-quality-audit"><summary>Quality audit</summary><div id="pv-quality-content"></div></details>
     <table id="pv-interaction-table">
       <thead><tr><th>#</th><th>Residue</th><th>Interaction</th><th>Ligand atom</th><th>Distance (Å)</th><th>Origin</th></tr></thead>
       <tbody id="pv-interaction-table-body"></tbody>
@@ -737,8 +739,29 @@ function interactionRecordRows(){
   }));
   return [...detected,...manual];
 }
+function renderQualityAudit(){
+  const out=document.getElementById('pv-quality-content'); if(!out)return;
+  const q=state.scientificData?.qualityAudit;
+  out.replaceChildren();
+  const p=t=>{const x=document.createElement('p');x.textContent=t;out.appendChild(x);};
+  if(!q){p('Quality audit unavailable for this scene.');return;}
+  const contacts=q.shortCarbonContacts||[], flags=q.potentialStericClashInteractionIds||[];
+  p(contacts.length+' short C–C pairs · '+flags.length+' mapped hydrophobic records flagged');
+  p(q.method||'C–C pairs below 3.0 Å; potential steric clashes, not a full clashscore.');
+  p('Excluded neutral ester salt bridges: '+(q.excludedSaltBridges||[]).length);
+  if(Array.isArray(q.unmappedDirectInteractionIds))p('Unmapped direct interaction IDs: '+q.unmappedDirectInteractionIds.length);
+  if(q.sourceGraph)p('Source graph: '+q.sourceGraph.status+(q.sourceGraph.reason?' — '+q.sourceGraph.reason:''));
+  if(contacts.length){
+    const list=document.createElement('ul');
+    for(const c of contacts){const li=document.createElement('li');li.textContent=c.ligandAtom+' / '+c.residue+' '+c.receptorAtom+' · '+Number(c.distance).toFixed(3)+' Å'+((c.interactionIds||[]).length?' · mapped HPI':'');list.appendChild(li);}
+    out.appendChild(list);
+  }
+  p(q.note||'Original records and coordinates are unchanged.');
+}
 function renderInteractionTable(){
   if(!interactionTableBody||!interactionSummary)return;
+  renderQualityAudit();
+  const flagged=new Set(state.scientificData?.qualityAudit?.potentialStericClashInteractionIds||[]);
   const rows=interactionRecordRows();
   interactionTableBody.innerHTML='';
   rows.forEach((r,i)=>{
@@ -757,6 +780,7 @@ function renderInteractionTable(){
       if(idx===2){
         const sw=document.createElement('span');sw.className='pv-int-swatch';sw.style.background=meta.color||'#595959';td.appendChild(sw);
         td.appendChild(document.createTextNode(meta.label||r.type||'Interaction'));
+        if(r.origin==='Detected'&&flagged.has(r.id)){const f=document.createElement('span');f.className='pv-clash-flag';f.textContent='Potential steric clash';td.appendChild(f);}
       }else if(idx===5){
         const badge=document.createElement('span');
         badge.className='pv-origin-badge '+(r.origin==='Detected'?'pv-origin-detected':'pv-origin-manual');

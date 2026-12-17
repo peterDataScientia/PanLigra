@@ -404,7 +404,7 @@ def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_ch
     from utils import plip_2d_interactions
     from interactive_engine import build_editor_scene
     from interaction_3d import build_3d_interaction_segments
-    from interaction_quality import tetrahedral_geometry
+    from interaction_quality import tetrahedral_geometry, annotate_contact_quality
     path = Path(path).resolve()
     if not site:
         mol = PDBComplex()
@@ -423,7 +423,7 @@ def analyze_complex(path, site=None, *, width=1200, height=850, ligand_formal_ch
                                       ligand_formal_charge=ligand_formal_charge)
         scene["threeDStructure"] = Path(analysis["file_prot"]).read_text(encoding="utf-8", errors="replace")
         scene["threeDInteractions"] = build_3d_interaction_segments(analysis["my_interactions"], scene)
-        quality = scene["scientificData"]["qualityAudit"]
+        quality = annotate_contact_quality(scene)
         quality["tetrahedralSignedVolumes"] = tetrahedral_geometry(scene, scene["threeDStructure"])
         mapped = {r["id"] for r in scene["threeDInteractions"]}
         quality["unmappedDirectInteractionIds"] = [r["id"] for r in scene["interactions"]
@@ -475,6 +475,12 @@ def analyze_item(item):
     with tempfile.TemporaryDirectory(prefix="panligra_docking_") as tmp:
         combined, _ = _build_pdbqt_complex(receptor, ligand, Path(tmp), pose_index=pose-1)
         scene = analyze_complex(combined, "LIG:Z:900", ligand_formal_charge=charge)
+        from pdbqt_preparation import _extract_pdbqt_models
+        from interaction_quality import source_graph_quality
+        block = _extract_pdbqt_models(ligand)[pose-1]
+        match = re.search(r"^REMARK\s+SMILES\s+([^\r\n]+)", block, re.M | re.I)
+        scene["scientificData"]["qualityAudit"]["sourceGraph"] = source_graph_quality(
+            scene, match.group(1).strip() if match else None)
     return scene, {
         "mode": "pdbqt", "receptor": _source(receptor), "ligand": _source(ligand),
         "pose": pose, "pose_score_kcal_mol": scores[pose-1], "formal_charge": charge,

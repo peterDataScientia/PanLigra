@@ -2,7 +2,7 @@ import math
 from types import SimpleNamespace as NS
 import unittest
 
-from interaction_quality import neutral_ester_oxygen_pairs, exclude_neutral_ester_salt_bridges, coordinate_quality
+from interaction_quality import neutral_ester_oxygen_pairs, exclude_neutral_ester_salt_bridges, coordinate_quality, annotate_contact_quality, source_graph_quality
 from interaction_3d import build_3d_interaction_segments
 
 
@@ -56,6 +56,35 @@ class QualityTests(unittest.TestCase):
         out = coordinate_quality(pdb,"LIG:Z:900")
         self.assertEqual(len(out["shortCarbonContacts"]),1)
         self.assertEqual(out["shortCarbonContacts"][0]["distance"],2.29)
+
+    def test_exact_clash_mapping(self):
+        pdb = "\n".join([pdbline(1,"C1","LIG","Z",900,(0,0,0),"C"),
+                          pdbline(2,"CB","ALA","A",513,(2.29,0,0),"C"),
+                          pdbline(3,"CA","ALA","A",513,(0,3.6,0),"C"),
+                          pdbline(4,"O","ALA","A",513,(2.1,0,0),"O")])
+        rows = [{"id":i,"type":"HPI","sourceResidue":"ALA513_A","anchorAtom":"C1"}
+                for i in ("short","normal","wrong")]
+        segments = [{"id":"short","type":"HPI","start":[2.29,0,0],"end":[0,0,0]},
+                    {"id":"normal","type":"HPI","start":[0,3.6,0],"end":[0,0,0]},
+                    {"id":"wrong","type":"HPI","start":[0,2.29,0],"end":[0,0,0]}]
+        scene = {"site":"LIG:Z:900","threeDStructure":pdb,"interactions":rows,
+                 "threeDInteractions":segments,"scientificData":{"qualityAudit":coordinate_quality(pdb,"LIG:Z:900")}}
+        q = annotate_contact_quality(scene)
+        self.assertEqual(q["potentialStericClashInteractionIds"], ["short"])
+        self.assertEqual(q["shortCarbonContacts"][0]["interactionIds"], ["short"])
+        self.assertEqual(q["shortCarbonContacts"][0]["vdwOverlapAngstrom"], 1.11)
+        self.assertEqual(len(scene["interactions"]), 3)
+
+    def test_source_graph_audit(self):
+        try:
+            from rdkit import Chem
+        except ImportError:
+            self.skipTest("RDKit unavailable")
+        scene = {"atoms":[{"id":0,"element":"C"},{"id":1,"element":"C"}],
+                 "bonds":[{"a":0,"b":1,"order":2}]}
+        self.assertEqual(source_graph_quality(scene,"C=C")["status"],"match")
+        self.assertEqual(source_graph_quality(scene,"CC")["status"],"mismatch")
+        self.assertEqual(source_graph_quality(scene,None)["status"],"unavailable")
 
 if __name__ == "__main__":
     unittest.main()
