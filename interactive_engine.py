@@ -20,6 +20,7 @@ from utils import (
     set_to_neutral_pH,
     _distance_text,
 )
+from ligand_depiction import prepare_ligand_depiction, bond_stereo_kind
 from interaction_quality import exclude_neutral_ester_salt_bridges, coordinate_quality
 from plip.structure.preparation import PDBComplex
 from plip.exchange.report import BindingSiteReport
@@ -145,26 +146,11 @@ def _extract_ligand_mol(file_prot, bsid, ligand_formal_charge=None):
             mol = Chem.MolFromPDBFile(lig_path, removeHs=False)
     if mol is None:
         raise ValueError("Unable to construct ligand molecule from the PDB complex.")
-    AllChem.EmbedMolecule(mol)
     if ligand_formal_charge is None:
         set_to_neutral_pH(mol)
     elif Chem.GetFormalCharge(mol) != int(ligand_formal_charge):
         raise ValueError("Ligand charge reconstruction failed: selected charge does not match atom formal charges.")
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() == 1 and atom.GetBonds():
-            bound_atom = atom.GetBonds()[0].GetOtherAtom(atom)
-            if bound_atom.GetSymbol() in {"O", "N", "S"}:
-                atom.SetAtomicNum(100)
-    mol = Chem.RemoveHs(mol)
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() == 100:
-            atom.SetAtomicNum(1)
-    try:
-        Chem.Kekulize(mol, clearAromaticFlags=False)
-    except Exception:
-        pass
-    Chem.rdDepictor.Compute2DCoords(mol)
-    return mol
+    return prepare_ligand_depiction(mol)
 
 
 def _boxes_overlap(cx, cy, w, h, bx, by, bw, bh, gap=4):
@@ -440,7 +426,7 @@ def build_editor_scene(pdb_file, bsid, width=1200, height=850, base_svg=None, an
         info = atom.GetPDBResidueInfo()
         name = info.GetName().strip() if info else f"A{atom.GetIdx() + 1}"
         p = mol.GetConformer().GetAtomPosition(atom.GetIdx())
-        raw_atoms.append((float(p.x), float(p.y), atom.GetSymbol(), name))
+        raw_atoms.append((float(p.x), -float(p.y), atom.GetSymbol(), name))
     for bond in mol.GetBonds():
         bt = str(bond.GetBondType()).split(".")[-1]
         bonds.append({
@@ -449,6 +435,8 @@ def build_editor_scene(pdb_file, bsid, width=1200, height=850, base_svg=None, an
             "b": bond.GetEndAtomIdx(),
             "order": 2 if bt in {"DOUBLE", "AROMATIC"} else 3 if bt == "TRIPLE" else 1,
             "aromatic": bt == "AROMATIC",
+            "stereo": bond_stereo_kind(bond),
+            "stereoFrom": bond.GetBeginAtomIdx() if bond_stereo_kind(bond) else None,
         })
 
     coord_dict = {name: (x, y) for x, y, _, name in raw_atoms}
